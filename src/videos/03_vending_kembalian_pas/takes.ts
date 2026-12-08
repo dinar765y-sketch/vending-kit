@@ -1,62 +1,74 @@
-import { TimelineSegment } from './timeline';
+import { ShotSpec } from './timeline';
 
-export interface CameraTake {
-  zoom: number;
-  panX: number;
-  panY: number;
-  shakePx: number;
-  overlayBadge?: string;
+export interface CameraTransform {
+  scale: number;
+  translateX: number;
+  translateY: number;
+  jitterX: number;
+  jitterY: number;
+  badgeText?: string;
 }
 
-export function resolveCameraTake(segment: TimelineSegment, elapsedInSegmentSec: number): CameraTake {
-  switch (segment.cameraPreset) {
-    case 'closeup':
+export function computeCameraTransform(shot: ShotSpec, localSec: number): CameraTransform {
+  const progress = Math.max(0, localSec);
+
+  switch (shot.cameraMovement) {
+    case 'slow_push_in':
       return {
-        zoom: 1.25 + Math.min(0.15, elapsedInSegmentSec * 0.02),
-        panX: -40,
-        panY: -60,
-        shakePx: 0,
-        overlayBadge: 'KEMBALIAN PAS',
+        scale: 1.08 + Math.min(0.14, progress * 0.03),
+        translateX: -36,
+        translateY: -70,
+        jitterX: 0,
+        jitterY: 0,
+        badgeText: shot.captionGroup,
       };
-    case 'wide':
+    case 'static_two_shot':
       return {
-        zoom: 1.0,
-        panX: 0,
-        panY: 0,
-        shakePx: 0,
+        scale: 1.0,
+        translateX: 0,
+        translateY: -20,
+        jitterX: 0,
+        jitterY: 0,
+        badgeText: shot.captionGroup,
       };
-    case 'pan':
+    case 'horizontal_pan_scan':
       return {
-        zoom: 1.12,
-        panX: Math.sin(elapsedInSegmentSec * 1.1) * 140,
-        panY: -20,
-        shakePx: 0,
-        overlayBadge: 'CEK FISIK & CCTV',
+        scale: 1.12,
+        translateX: Math.sin(progress * 0.85) * 150,
+        translateY: -45,
+        jitterX: 0,
+        jitterY: 0,
+        badgeText: shot.captionGroup,
       };
-    case 'split':
+    case 'cut_counter_compare':
       return {
-        zoom: 1.08,
-        panX: 0,
-        panY: -10,
-        shakePx: elapsedInSegmentSec > 4 ? 1.5 : 0,
-        overlayBadge: 'SELISIH STOK vs KOIN',
+        scale: 1.05,
+        translateX: 0,
+        translateY: -30,
+        jitterX: 0,
+        jitterY: 0,
+        badgeText: shot.captionGroup,
       };
-    case 'diagram':
+    case 'overhead_cutaway_pan':
       return {
-        zoom: 1.0,
-        panX: 0,
-        panY: 0,
-        shakePx: 0,
-        overlayBadge: 'ILUSTRASI',
+        scale: 1.0,
+        translateX: 0,
+        translateY: 0,
+        jitterX: 0,
+        jitterY: 0,
+        badgeText: 'ILUSTRASI',
       };
-    case 'zoom_punch':
-    default:
+    case 'snap_zoom_punch':
+    default: {
+      const punch = progress < 1.2 ? Math.sin(progress * 18) * (1.2 - progress) * 7 : 0;
       return {
-        zoom: 1.2 + Math.min(0.28, elapsedInSegmentSec * 0.04),
-        panX: 0,
-        panY: -80,
-        shakePx: elapsedInSegmentSec < 2 ? 3 : 0,
-        overlayBadge: 'TERBONGKAR',
+        scale: 1.18 + Math.min(0.22, progress * 0.03),
+        translateX: 0,
+        translateY: -85,
+        jitterX: punch,
+        jitterY: punch * 0.5,
+        badgeText: shot.captionGroup,
       };
+    }
   }
 }

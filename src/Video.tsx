@@ -1,46 +1,34 @@
-// Host composition for 03_vending_kembalian_pas — the 7 shipped files are pure
-// components (segment timeline, stage state, SVG set, camera presets, look).
-// This file wires them into a Remotion Video: frame -> segment -> stage/look/
-// camera -> SetScene (zoom/pan/shake) + overlay badge + word-by-word captions
-// + Piper narration. 1080x1920 @30fps.
-import '@fontsource/archivo-black';
-import React, {useEffect, useState} from 'react';
-import {AbsoluteFill, Audio, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import {TIMELINE_SEGMENTS, type SegmentId} from './videos/03_vending_kembalian_pas/timeline';
+// Host composition v2 for 03_vending_kembalian_pas HD — the shipped files are
+// pure components (shot timeline, stage state, SVG set with camera + badge +
+// caption inside, camera transforms, palette). This file wires them into a
+// Remotion Video: frame -> shot -> stage/palette/camera -> SetScene + Audio.
+// 1080x1920 @30fps. The subtitle box + badge are drawn by SetScene itself,
+// so this host adds no overlay of its own.
+import React from 'react';
+import {AbsoluteFill, Audio, staticFile, useCurrentFrame} from 'remotion';
+import {SHOT_LIST, type SegmentId} from './videos/03_vending_kembalian_pas/timeline';
 import {computeStageState} from './videos/03_vending_kembalian_pas/stage';
-import {getLookForSegment} from './videos/03_vending_kembalian_pas/look';
-import {resolveCameraTake} from './videos/03_vending_kembalian_pas/takes';
+import {getSegmentPalette} from './videos/03_vending_kembalian_pas/look';
+import {computeCameraTransform} from './videos/03_vending_kembalian_pas/takes';
 import {SetScene} from './videos/03_vending_kembalian_pas/set';
 import {WORDS, CAPS} from './videos/03_vending_kembalian_pas/words';
-import {REAL_SEGMENTS} from './videos/03_vending_kembalian_pas/meta';
-
-const fontsReady = typeof document !== 'undefined'
-  ? document.fonts.load('400 80px "Archivo Black"').then(() => document.fonts.ready)
-  : Promise.resolve();
+import {REAL_SEGMENTS, REAL_SHOTS} from './videos/03_vending_kembalian_pas/meta';
 
 export const Video: React.FC = () => {
   const f = useCurrentFrame();
-  const {width, height} = useVideoConfig();
-  const [ready, setReady] = useState(false);
-  const [h] = useState(() => delayRender('fonts'));
-  useEffect(() => { fontsReady.then(() => { setReady(true); continueRender(h); }); }, [h]);
-  if (!ready) return null;
-
   const t = f / 30;
-  const seg = REAL_SEGMENTS.find((s) => t >= s.startSec && t < s.endSec) ?? REAL_SEGMENTS[REAL_SEGMENTS.length - 1];
-  const id = seg.id as SegmentId;
-  const elapsed = Math.max(0, t - seg.startSec);
-  const shipped = TIMELINE_SEGMENTS.find((s) => s.id === id)!;
-  const stage = computeStageState(id, elapsed);
-  const look = getLookForSegment(id);
-  const take = resolveCameraTake(shipped, elapsed);
 
-  // deterministic per-frame shake (stable across renders)
-  const hash = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
-  const shX = (hash(f) - 0.5) * 2 * take.shakePx;
-  const shY = (hash(f + 1000) - 0.5) * 2 * take.shakePx;
+  const shot = REAL_SHOTS.find((s) => t >= s.startSec && t < s.endSec) ?? REAL_SHOTS[REAL_SHOTS.length - 1];
+  const seg = REAL_SEGMENTS.find((s) => s.id === shot.segment)!;
+  const shipped = SHOT_LIST.find((s) => s.id === shot.id)!;
+  const elapsedSeg = Math.max(0, t - seg.startSec);
+  const elapsedShot = Math.max(0, t - shot.startSec);
 
-  // caption: current 2-3 word group (lowercase, kit style)
+  const stage = computeStageState(seg.id as SegmentId, shot.id, elapsedSeg);
+  const palette = getSegmentPalette(seg.id as SegmentId);
+  const camera = computeCameraTransform(shipped, elapsedShot);
+
+  // caption: current 2-3 word group (lowercase), held 0.6s past its last word
   let ci = -1;
   for (let i = 0; i < CAPS.length; i++) if (WORDS[CAPS[i][0]][1] <= t) ci = i;
   let caption = '';
@@ -53,21 +41,10 @@ export const Video: React.FC = () => {
     }
   }
 
-  const k = width / 1080;
   return (
     <AbsoluteFill style={{backgroundColor: '#000'}}>
       <Audio src={staticFile('vo_track.mp3')} />
-      <div style={{position: 'absolute', inset: 0, transform: `translate(${take.panX + shX}px, ${take.panY + shY}px) scale(${take.zoom})`, transformOrigin: 'center'}}>
-        <SetScene stage={stage} look={look} />
-      </div>
-      {take.overlayBadge && (
-        <div style={{position: 'absolute', top: 64 * k, left: 0, right: 0, textAlign: 'center'}}>
-          <span style={{display: 'inline-block', fontFamily: '"Archivo Black", Impact, sans-serif', fontSize: 34 * k, letterSpacing: 1 * k, color: '#fff', backgroundColor: 'rgba(17,24,39,0.85)', padding: `${10 * k}px ${26 * k}px`, borderRadius: 999}}>{take.overlayBadge}</span>
-        </div>
-      )}
-      {caption && (
-        <div style={{position: 'absolute', left: 0, right: 0, top: height * 0.703, transform: 'translateY(-50%)', textAlign: 'center', fontFamily: '"Archivo Black", Impact, sans-serif', fontSize: 74 * k, lineHeight: 1.1, color: '#fff', letterSpacing: 0.5 * k, WebkitTextStroke: `${11 * k}px #000`, paintOrder: 'stroke fill', textShadow: `0 ${4 * k}px 0 rgba(0,0,0,.5)`, padding: `0 ${50 * k}px`}}>{caption}</div>
-      )}
+      <SetScene stage={stage} palette={palette} camera={camera} captionLine={caption} />
     </AbsoluteFill>
   );
 };
