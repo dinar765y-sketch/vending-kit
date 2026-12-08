@@ -1,0 +1,52 @@
+# TEMPORARY QA ONLY: render frame 30 and commit it as qa-frame30.jpg so the
+# frame can be viewed in the browser. Delete this workflow and the image
+# after the visual check passes.
+name: QA frame 30
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install headless-Chrome deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 ffmpeg python3
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Locate chrome-headless-shell
+        run: |
+          CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | head -1)
+          if [ -z "$CHROME" ]; then npx remotion browser ensure; CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell | head -1); fi
+          echo "CHROME_EXECUTABLE=$CHROME" >> "$GITHUB_ENV"
+          test -x "$CHROME" && echo "chrome OK: $CHROME" || (echo "chrome NOT FOUND"; exit 1)
+      - name: Render frame 30 only
+        env:
+          REMOTION_TMP: ${{ github.workspace }}/remotion-tmp
+        run: |
+          node scripts/render-frames-vending.mjs out/kit/frames-qa "30-30" "1"
+          ls -la out/kit/frames-qa
+      - name: Commit frame 30 as qa-frame30.jpg
+        run: |
+          F=$(ls out/kit/frames-qa | head -1)
+          echo "frame file: $F"
+          cp "out/kit/frames-qa/$F" qa-frame30.jpg
+          file qa-frame30.jpg
+          git config user.name "vending-kit-qa"
+          git config user.email "qa@local"
+          git add qa-frame30.jpg
+          git commit -m "QA: frame 30 still" || echo "nothing to commit"
+          git push
